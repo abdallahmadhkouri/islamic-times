@@ -1,67 +1,89 @@
 # islamic-times
 
-A C++/Qt wrapper around the [iqamah](https://iqamah.org) API: prayer times, the local
-mosque's jamaa times, Hijri dates, Islamic events, and a countdown state machine —
-with a cache that survives a network outage and a model that survives the poles.
+A small Qt 6 (C++17) library that answers one question well: **what are
+today's prayer times, and what is coming next** -- worldwide, from
+[Iqamah](https://iqamah.org) (`api.iqamah.net`), with no API key.
 
-It is a library. It has no UI, no Arabic strings, no fonts and no opinion about what
-you draw with it. Any Qt project — a launcher, a kiosk, a desktop app, a service, a
-car HMI — links it and asks for a day.
+- Six daily times (fajr, sunrise, dhuhr, asr, maghrib, isha) and the UTC
+  instant of each, straight from the provider -- nothing is calculated here.
+- The Hijri date the provider publishes for each day, and the Islamic dates a
+  household counts down to (Ramadan, the last ten nights, Laylat al-Qadr,
+  Eid al-Fitr, Arafah, Eid al-Adha, Ashura, Mawlid, the Hijri new year).
+- A countdown state: the next adhan, an "in prayer" window after it, Jumuah
+  replacing Dhuhr on Friday, Ramadan day/imsak/iftar/progress.
+- A disk cache of the year files (the provider asks callers to cache them)
+  and a background refresh.
+- One `QVariantMap` per second that a QML tile can read -- the map is built by
+  a pure function, so it is tested without a clock, a network or a GUI.
 
-**Status:** complete and tested (ten suites, 364 assertions). See `ARCHITECTURE.md`,
-`FEATURES.md`, `DECISIONS.md` and `PLAN.md`.
+## Use
 
-## What it answers
+```cmake
+add_subdirectory(islamic-times)
+target_link_libraries(myapp PRIVATE islamic-times)
+```
 
 ```cpp
-PayloadCache cache;                 // app-private data dir, /iqamah
-QNetworkTransport transport;        // https only, manual redirects
-IqamahClient client(&transport);    // keyless, one retry
-IslamicTimes times(&client, &cache);
-
-const DayResult day = times.dayFor(36.80, 10.18, QDate(2027, 2, 8));
-
-day.day.hijri                                  // 1448-09-01
-day.day.prayer(PrayerKey::Fajr)->adhan         // 05:48  effective
-day.day.prayer(PrayerKey::Fajr)->mosqueAdhan   // invalid: the mosque publishes none
-day.method.id                                  // "tn_ministry"
-day.mosque.isValid()                           // false: no mosque within 10 km
-day.notice                                     // why, in one sentence
+islamic::Service *times = new islamic::Service(&app);
+times->setUserAgent(QStringLiteral("MyApp/1.0 (me@example.org)"));
+QObject::connect(times, &islamic::Service::dayChanged, &app, [&](const QVariant &day) {
+    engine.rootContext()->setContextProperty(QStringLiteral("dayData"), day);
+});
+times->setLocation(34.85261, 9.14391);
 ```
 
-and for the countdown:
+The map per second looks like this (keys are stable; see `src/Map.cpp`):
 
-```cpp
-const PrayerSnapshot now = evaluate(day.day, &tomorrow,
-                                   QDateTime(QDate(2027, 2, 8), QTime(5, 20)));
-now.state      // WaitingAdhan -> WaitingIqama -> InPrayer -> next
-now.key        // Fajr
-now.seconds    // 1680
+```json
+{
+  "date": "2026-12-25",
+  "hijri": { "year": 1448, "month": 7, "day": 16 },
+  "method": "tn_ministry",
+  "credit": { "text": "Prayer times by Iqamah", "url": "https://iqamah.org" },
+  "prayers": [
+    { "key": "fajr", "time": "05:58", "state": "passed" },
+    { "key": "sunrise", "time": "07:29", "state": "passed" },
+    { "key": "dhuhr", "time": "12:30", "state": "passed" },
+    { "key": "asr", "time": "15:00", "state": "passed" },
+    { "key": "maghrib", "time": "17:21", "state": "passed" },
+    { "key": "isha", "time": "18:49", "state": "later" }
+  ],
+  "next": { "key": "isha", "at": "18:49", "seconds": 81, "state": "waitingAdhan", "jumua": false },
+  "event": { "current": "mawlid", "currentDaysAgo": 122, "next": "ramadan", "nextDays": 45, "nextDate": "2027-02-08" },
+  "ramadan": { "active": false, "daysToStart": 45, "startDate": "2027-02-08" },
+  "jumuah": { "isToday": true, "daysAway": 0, "time": "12:30", "seconds": 3600 }
+}
 ```
 
-## Three rules the library keeps
+`state` is `waitingAdhan`, `inPrayer` or `idle`; a row's state is `later`,
+`passed`, `inPrayer` or `absent` (the provider published no time).
 
-1. **The provider owns its data.** Nothing is repaired, filled in or corrected. A null
-   stays null; a mosque without a timetable says so; the mosque's own adhan and the
-   calculated one are kept apart so a consumer can tell the difference.
-2. **No local calculation.** If there is no payload and no cache, the answer is "no
-   times", not a number this library invented.
-3. **The cache stores bytes.** What is on disk is what iqamah sent, so the model can
-   change without a migration and a stale payload can be audited.
+## Terms of the data
 
-## Build
+Azaan times from `api.iqamah.net` are free for personal, masjid, non-profit,
+community and educational projects, keyless. Commercial use needs prior
+written permission from the provider (api@iqamah.org), and **the credit
+"Prayer times by Iqamah" linked to iqamah.org must be shown directly beside
+the timetable** -- the map carries it in `credit` for that reason.
 
-```bash
-cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/Qt/6.12.0/gcc_64
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+The library does not use the provider's mosque/iqama endpoints: they now
+require an API key and are closed to consumer prayer apps (see
+`DECISIONS.md`, D-2).
+
+## Build and test
+
+```sh
+cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/Qt/6.9/gcc_64
+cmake --build build
+ctest --test-dir build --output-on-failure   # 6 suites, 30 cases
+./build/tools/islamic-probe 34.85261 9.14391 # print today's map as JSON
 ```
 
-Qt 6.5 or newer. `islamic-times` links Qt Core only; `islamic-times-net` adds Qt
-Network for the real transport, so a consumer that fetches nothing pays nothing.
+Fixtures under `tests/fixtures/` are real year payloads captured on
+2026-12-25 for Sidi Ali Ben Aoun (34.85, 9.14).
 
-## Licence and data
+## Documents
 
-MIT. Prayer data from Iqamah — free for personal and commercial use, attribution
-required: **Prayer times: Iqamah (iqamah.org)**. Official timetables carry their
-authority's attribution in `source.attribution`, which the parser preserves.
+- `ARCHITECTURE.md` -- the shape and the data flow
+- `DECISIONS.md` -- what was chosen and why, with the alternatives
+- `FEATURES.md` -- what the library answers

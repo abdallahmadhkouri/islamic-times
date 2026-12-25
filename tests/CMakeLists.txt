@@ -1,21 +1,15 @@
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
-set(TEST_SOURCES
-    tst_types.cpp
-    tst_hijriyear.cpp
-    tst_eventcalendar.cpp
-    tst_statemachine.cpp
-    tst_iqamahparser.cpp
-    tst_worldwide.cpp
-    tst_nosource.cpp
-    tst_payloadcache.cpp
-    tst_iqamahclient.cpp
-    tst_chain.cpp
-)
-
-foreach(source ${TEST_SOURCES})
-    get_filename_component(name ${source} NAME_WE)
-    add_executable(${name} ${source})
-    target_link_libraries(${name} PRIVATE islamic-times Qt6::Test)
+function(islamic_times_test name)
+    qt_add_executable(${name} ${name}.cpp)
+    target_link_libraries(${name} PRIVATE islamic-times Qt6::Test Qt6::Core Qt6::Network)
+    target_compile_definitions(${name} PRIVATE FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
     add_test(NAME ${name} COMMAND ${name})
-endforeach()
+endfunction()
+
+islamic_times_test(tst_parse)
+islamic_times_test(tst_cache)
+islamic_times_test(tst_events)
+islamic_times_test(tst_countdown)
+islamic_times_test(tst_map)
+islamic_times_test(tst_service)
