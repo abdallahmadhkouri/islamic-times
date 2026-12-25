@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/HijriYear.h"
 #include "core/Types.h"
 #include "providers/IqamahClient.h"
 #include "store/PayloadCache.h"
@@ -20,6 +21,7 @@ struct DayResult {
     PrayerDay day;
     MethodPreset method;
     MosqueInfo mosque;                 // isValid() == false when none was found
+    HijriYear hijriYear;               // the payload's year, for event lookups
     bool yearFromCache = false;
     bool mosqueFromCache = false;
     QString notice;                    // plain-language note for the UI, may be empty

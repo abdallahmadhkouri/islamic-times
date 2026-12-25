@@ -134,6 +134,8 @@ DayResult IslamicTimes::dayFor(double lat, double lon, const QDate &date, bool a
 
     result.day = *picked;
     result.method = method;
+    for (const PrayerDay &entry : days)
+        result.hijriYear.add(entry.date, entry.hijri);
     result.yearFromCache = yearCached;
     if (!m_notice.isEmpty())
         result.notice = m_notice;

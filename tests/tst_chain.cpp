@@ -80,6 +80,10 @@ private slots:
         QCOMPARE(result.day.hijri, (HijriDate{1448, 9, 1}));
         QCOMPARE(result.method.id, QStringLiteral("tn_ministry"));
         QVERIFY(!result.yearFromCache);
+        // the returned year is the lookup table the UI needs for event dates
+        QVERIFY(result.hijriYear.covers(QDate(2027, 2, 8)));
+        QCOMPARE(result.hijriYear.hijriOf(QDate(2027, 2, 8)), (HijriDate{1448, 9, 1}));
+        QVERIFY(result.hijriYear.dateOf(HijriDate{ 1448, 9, 1 }) == QDate(2027, 2, 8));
     }
 
     void warmOffline_usesExactlyWhatWasCached()
