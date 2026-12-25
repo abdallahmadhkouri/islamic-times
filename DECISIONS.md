@@ -81,3 +81,30 @@ carried into every map as `credit{text,url}`; tiles display it.
 is tested with fixed days and fixed instants (`tst_map`, `tst_countdown`,
 `tst_events`) -- no network, no clock, no GUI. `Service` adds the only
 impure parts: files, sockets and a timer.
+
+## D-9 -- The local calculation, a second source
+
+The service's times come from the provider. Beside it the library now carries
+the calculation itself (`src/Calc.cpp`, a C++ transcription of the adhan
+library, MIT) with the provider's 27 method definitions (`Methods.cpp`) and
+the Umm al-Qura Hijri calendar (`Hijri.cpp`), so the launcher can still show
+the right times when the network or the provider's endpoint is gone (the
+keyless endpoint closes on 18 January 2027).
+
+Measured on 2026-12-25 (`COMPARE.md`): all 26 142 values of 14 stored
+provider payloads and the 27-method matrix reproduced to the minute, 0
+differ -- including the polar year (Tromso: a midnight-sun day with only Dhuhr
+and Asr, a polar-night day with Fajr and Isha but no sunrise), Ramadan's 120
+minute Isha for Umm al-Qura, the Moonsighting seasonal twilight, Tehran's 4.5
+degree Maghrib, the three high-latitude rules and Singapore's rounding up;
+the Umm al-Qura Hijri date on 2 710 payload days and on a 48 195 day round
+trip.
+
+Two deliberate differences from the Java v1 sources: an impossible time is
+left invalid on its own (the provider prints partial days near the poles
+instead of an empty day), and the Singapore method rounds the minute up
+(ihtiyat) on the true instant, not on the truncated seconds -- both measured
+against the payloads.
+
+The Hijri table starts at 1365 AH (1945): the table's first years (1343-1364)
+carry eight months of 28 or 31 days, which no Hijri month ever does.

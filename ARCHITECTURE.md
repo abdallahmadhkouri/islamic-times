@@ -29,6 +29,10 @@
 | File | What it is |
 |---|---|
 | `Types.h/.cpp` | `PrayerKey`, `HijriDate`, `PrayerTime`, `Method`, `Day` |
+| `Calc.h/.cpp` | `CalcParams`, `HighLatitudeRule`, `calculate()` -- the adhan astronomy (transcribed, MIT), minute rounding, minute adjustments, the three high-latitude rules, Moonsighting seasonal twilight, Tehran's Maghrib angle, Singapore's rounding-up |
+| `Methods.h/.cpp` | the 27 methods of the provider's methods list as `CalcParams`, the country defaults, the region overrides |
+| `Hijri.h/.cpp`, `HijriData.inc` | Umm al-Qura Gregorian<->Hijri, 1365-1500 AH (the month table generated from hijridate, MIT) |
+| `tools/calc.cpp` | `islamic-calc`: the calculation from the command line, and `--fixture` / `--matrix` verification against a payload |
 | `Year.h/.cpp` | `Year` and `parseYear`: JSON -> `QVector<Day>` + method + credit + tz |
 | `Cache.h/.cpp` | year-file cache: `year_2027_lat34.85_lon9.14.json`, atomic `QSaveFile` writes |
 | `Events.h/.cpp` | event table; `aroundEvents`, `ramadanInfo`, `jumuahInfo` (all pure) |
@@ -58,10 +62,26 @@
 - No network and no cache -> `dayChanged(QVariant())` (empty map). Tiles show
   their placeholder; nothing is guessed or calculated locally.
 
+## The local calculation (second source, same shape)
+
+`Calc` is pure arithmetic with no network and no state: it takes a date, a
+latitude and a longitude, a `CalcParams` (angles, Isha interval, adjustments,
+Asr shadow length, high-latitude rule) and returns six UTC instants -- the
+same units as `Year`'s `Day`. `Methods` holds the provider's 27 methods and
+its country/region defaults; `Hijri` is the Umm al-Qura calendar. `COMPARE.md`
+records the verification: 26 142 values of the provider's own payloads
+recomputed to the minute (0 differ), the Hijri date on 2 710 days, and the
+expected differences with Aladhan and with the INM table.
+
+`islamic-calc --fixture <payload.json>` and `--matrix <methods.json>` are the
+same checks from the command line.
+
 ## What the library deliberately does not do
 
 - No QML types, no widgets, no Arabic, no colours. Tiles live in the
   `widgets` repository and consume `dayData`.
-- No adhan calculation of its own, no Hijri calendar arithmetic: every number
-  is the provider's.
+- The provider is the source the Service publishes; the local calculation is
+  the second source (a `Calc` day can be turned into a `Day` of the same
+  shape when the network is gone or the provider changes -- the service does
+  not switch to it by itself yet).
 - No mosque iqama layer (see `DECISIONS.md` D-2).

@@ -5,7 +5,11 @@ today's prayer times, and what is coming next** -- worldwide, from
 [Iqamah](https://iqamah.org) (`api.iqamah.net`), with no API key.
 
 - Six daily times (fajr, sunrise, dhuhr, asr, maghrib, isha) and the UTC
-  instant of each, straight from the provider -- nothing is calculated here.
+  instant of each, from the provider -- plus the same calculation in C++ for
+  offline use: `calculate()` reproduces the provider's own times to the minute
+  (26 142 values checked, `COMPARE.md`), with all 27 methods, the
+  high-latitude rules, the Moonsighting seasonal twilight and the Umm al-Qura
+  Hijri calendar.
 - The Hijri date the provider publishes for each day, and the Islamic dates a
   household counts down to (Ramadan, the last ten nights, Laylat al-Qadr,
   Eid al-Fitr, Arafah, Eid al-Adha, Ashura, Mawlid, the Hijri new year).
@@ -75,12 +79,41 @@ require an API key and are closed to consumer prayer apps (see
 ```sh
 cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/Qt/6.9/gcc_64
 cmake --build build
-ctest --test-dir build --output-on-failure   # 6 suites, 30 cases
-./build/tools/islamic-probe 34.85261 9.14391 # print today's map as JSON
+ctest --test-dir build --output-on-failure      # 9 suites
+./build/tools/islamic-probe 34.85261 9.14391    # print today's map as JSON
+./build/tools/islamic-calc --fixture tests/fixtures/year_2026.json
+./build/tools/islamic-calc 34.85 9.14 2026-12-25 2026-12-25 tn_ministry
 ```
 
-Fixtures under `tests/fixtures/` are real year payloads captured on
-2026-12-25 for Sidi Ali Ben Aoun (34.85, 9.14).
+Fixtures under `tests/fixtures/` are real payloads of `api.iqamah.net`
+captured on 2026-12-25: Sidi Ali Ben Aoun (34.85, 9.14), Makkah, London,
+Tromso, Karachi, Tehran, Oslo, Chicago, Auckland, and one month of every
+method. `COMPARE.md` lists them and what they were checked against.
+
+## The calculation, in the library
+
+```cpp
+#include "Calc.h"
+#include "Methods.h"
+#include "Hijri.h"
+
+// The parameters of a country's usual method (TN -> tn_ministry, SA ->
+// umm_al_qura, GB -> moonsighting, DE -> MWL/Isha 16.5, unknown -> MWL).
+const islamic::CalcParams p = islamic::paramsForCountry(QStringLiteral("TN"));
+const islamic::CalcTimes t = islamic::calculate(QDate(2026, 12, 25), 34.85, 9.14, p, 7);
+// t.utc[Fajr..Isha]: UTC instants; invalid QDateTime = a time that cannot
+// occur that day (polar day or night), as the provider's payload leaves it null.
+
+islamic::HijriDate h = islamic::hijriForDate(QDate(2026, 12, 25)); // 1448-07-16
+```
+
+- `paramsForMethod(id, country, region)` for a named method (its own Asr when
+  it carries one, else the country's); `paramsForCountry(country, region)`
+  for a place (`region` = ISO 3166-2, e.g. `TA` for Tatarstan).
+- `calcMethods()` lists the 27 method definitions in code;
+  `calcMethod(id)` finds one.
+- The calculation is a transcription of batoulapps/adhan (MIT). Its rule for
+  a method the table lacks: `paramsForMethod` falls back to the country.
 
 ## Documents
 

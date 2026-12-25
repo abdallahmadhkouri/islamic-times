@@ -1,5 +1,8 @@
 add_library(islamic-times STATIC
     Types.h Types.cpp
+    Calc.h Calc.cpp
+    Methods.h Methods.cpp
+    Hijri.h Hijri.cpp
     Year.h Year.cpp
     Cache.h Cache.cpp
     Events.h Events.cpp
