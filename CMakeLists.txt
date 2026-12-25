@@ -7,9 +7,12 @@ set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core)
 
-enable_testing()
+option(ISLAMIC_TIMES_BUILD_TESTS "Build the library's tests" ON)
 add_subdirectory(src)
-add_subdirectory(tests)
+if(ISLAMIC_TIMES_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
 
 option(ISLAMIC_TIMES_TOOLS "Build the report tool" ON)
 if(ISLAMIC_TIMES_TOOLS)
