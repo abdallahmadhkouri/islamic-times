@@ -5,6 +5,7 @@
 #include "Year.h"
 
 #include <QObject>
+#include <QTimeZone>
 #include <QVariant>
 #include <QVector>
 
@@ -24,6 +25,18 @@ public:
     Q_INVOKABLE void setLocation(double latitude, double longitude);
     Q_INVOKABLE void clearLocation();
     Q_INVOKABLE void refresh();          // re-fetch now, cache or not
+
+    // Where the times come from. "provider" (the default) reads
+    // api.iqamah.net's year files -- cache first, refresh in a worker.
+    // "local" computes the two years in this process with the calculation
+    // (Calc.h: yearFromCalculation, the country's method, the Umm al-Qura
+    // Hijri): no network, no cache, no credit line. `country` (ISO 3166-1
+    // alpha-2, e.g. "TN") picks the method and its Asr; `timeZone` (an IANA
+    // id) the clock, the device's own when empty.
+    Q_INVOKABLE void setSource(const QString &source);
+    Q_INVOKABLE void setCountry(const QString &country);
+    Q_INVOKABLE void setTimeZone(const QString &ianaId);
+    QString source() const;
 
     QVariantMap day() const { return m_map; }
     QDate currentDate() const;            // "today" in the place's time zone when known
@@ -45,6 +58,8 @@ signals:
     void failed(const QString &reason);
 
 private:
+    enum class Source { Provider, Local };
+
     void tick();
     void publish();
     void loadCachedYears();
@@ -53,10 +68,15 @@ private:
     const Year *yearOf(int year) const;
     QString locationTimeZone() const;
     void rebuildSpan();
+    void rebuildLocalYears();
+    QTimeZone localZone() const;
 
     bool m_hasLocation = false;
     double m_latitude = 0.0;
     double m_longitude = 0.0;
+    Source m_source = Source::Provider;
+    QString m_country;
+    QString m_timeZoneId;
     QString m_userAgent = QStringLiteral("islamic-times/2.0 (+https://github.com/abdallahmadhkouri/islamic-times)");
     Cache m_cache;
     QVector<Year> m_years;

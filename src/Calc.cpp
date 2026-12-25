@@ -1,5 +1,7 @@
 #include "Calc.h"
 
+#include "Hijri.h"
+
 #include <QTime>
 #include <QTimeZone>
 
@@ -569,6 +571,65 @@ CalcTimes calculate(const QDate &date, double latitude, double longitude,
             out.utc.at(i) = instantOf(date, roundedMinute(adjusted));
         }
     }
+    return out;
+}
+
+} // namespace islamic
+
+namespace islamic {
+
+Year yearFromCalculation(int year, double latitude, double longitude, const QTimeZone &zone,
+                         const CalcParams &params, const QString &methodId, const QString &methodName)
+{
+    Year out;
+    out.year = year;
+    if (year < 1900 || year > 2100 || !zone.isValid() || !QDate(year, 1, 1).isValid())
+        return out;
+
+    out.timeZone = QString::fromUtf8(zone.id());
+    out.method.id = methodId;
+    out.method.name = methodName;
+    out.method.asr = params.asrFactor > 1.5 ? QStringLiteral("hanafi") : QStringLiteral("standard");
+    switch (params.highlat) {
+    case HighLatitudeRule::SeventhOfTheNight:
+        out.method.highlat = QStringLiteral("seventh_of_the_night");
+        break;
+    case HighLatitudeRule::TwilightAngle:
+        out.method.highlat = QStringLiteral("twilight_angle");
+        break;
+    case HighLatitudeRule::MiddleOfTheNight:
+        out.method.highlat = QStringLiteral("middle_of_the_night");
+        break;
+    }
+    out.method.fajrAngle = params.fajrAngle;
+    out.method.ishaAngle = params.ishaAngle;
+    if (params.ishaInterval > 0)
+        out.method.ishaMinutes = params.ishaInterval;
+
+    // Nothing here came from the provider: no credit line.
+    out.attributionText.clear();
+    out.attributionUrl.clear();
+
+    const QDate start(year, 1, 1);
+    out.days.reserve(start.daysInYear());
+    for (QDate date = start; date.year() == year; date = date.addDays(1)) {
+        const HijriDate hijri = hijriForDate(date);
+        const CalcTimes times = calculate(date, latitude, longitude, params, hijri.month);
+        Day day;
+        day.date = date;
+        day.hijri = hijri;
+        for (int p = 0; p < kPrayerCount; ++p) {
+            if (!times.utc.at(p).isValid())
+                continue;
+            PrayerTime &slot = day.prayers.at(p);
+            slot.utc = times.utc.at(p);
+            const QDateTime local = slot.utc.toTimeZone(zone);
+            slot.local = local.time();
+            slot.dayOffset = static_cast<int>(date.daysTo(local.date()));
+        }
+        out.days.append(day);
+    }
+    out.ok = true;
     return out;
 }
 

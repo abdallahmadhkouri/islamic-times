@@ -108,3 +108,11 @@ against the payloads.
 
 The Hijri table starts at 1365 AH (1945): the table's first years (1343-1364)
 carry eight months of 28 or 31 days, which no Hijri month ever does.
+
+The Service can be put on it with `setSource("local")` (+ `setCountry`,
+`setTimeZone`): it then builds the current and the following year from
+`yearFromCalculation` at `setLocation`, synchronously -- no cache read, no
+cache write, no fetch, and the credit line is empty (nothing is the
+provider's). Measured on ci-vm (x86_64, release, best of 20 runs): two
+years 4.2 ms, `calculate()` alone 1.3 ms for 365 days, against 12.5 ms to
+parse the two provider payloads the cache path reads (`islamic-calc --bench`).

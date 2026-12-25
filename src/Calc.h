@@ -1,9 +1,11 @@
 #pragma once
 
 #include "Types.h"
+#include "Year.h"
 
 #include <QDate>
 #include <QDateTime>
+#include <QTimeZone>
 
 #include <array>
 
@@ -52,5 +54,14 @@ CalcTimes calculate(const QDate &date, double latitude, double longitude,
 
 // True when the value is a real instant (not NaN) -- exposed for the tests.
 bool isReal(double value);
+
+// A Gregorian year of days built from the calculation, in the same shape as a
+// provider year (`parseYear` returns the same `Year`): every day's six
+// instants in `zone`, its Umm al-Qura Hijri date and the local clocks. The
+// attribution is left empty -- nothing in it came from the provider. What the
+// Service's local source publishes comes from here.
+Year yearFromCalculation(int year, double latitude, double longitude, const QTimeZone &zone,
+                         const CalcParams &params, const QString &methodId,
+                         const QString &methodName = QString());
 
 } // namespace islamic

@@ -361,6 +361,53 @@ private slots:
         }
     }
 
+    // yearFromCalculation gives the same Year the provider's payload parses to:
+    // dates, Hijri dates, local clocks, UTC instants, day offsets.
+    void calculatedYearEqualsTheProviderPayload()
+    {
+        struct Case { const char *fixture; const char *method; const char *country; };
+        const Case cases[] = {
+            { "year_2026.json", "tn_ministry", "TN" },
+            { "year_2027.json", "tn_ministry", "TN" },
+            { "year_makkah_umm_alqura_2027.json", "umm_al_qura", "SA" },
+        };
+        for (const Case &c : cases) {
+            const QJsonObject root = readJson(QLatin1String(c.fixture));
+            const QJsonObject location = root.value(QStringLiteral("location")).toObject();
+            const QTimeZone zone(location.value(QStringLiteral("tz")).toString().toUtf8());
+            const Year expected = parseYear(test::fixture(QLatin1String(c.fixture)),
+                                            QDate::fromString(root.value(QStringLiteral("days")).toArray()
+                                                                  .first().toObject()
+                                                                  .value(QStringLiteral("date")).toString(),
+                                                              Qt::ISODate).year());
+            QVERIFY2(expected.ok, qPrintable(expected.error));
+
+            const CalcParams params = paramsForMethod(QLatin1String(c.method), QLatin1String(c.country));
+            const Year got = yearFromCalculation(expected.year,
+                                                 location.value(QStringLiteral("lat")).toDouble(),
+                                                 location.value(QStringLiteral("lon")).toDouble(),
+                                                 zone, params, QLatin1String(c.method));
+            QVERIFY(got.ok);
+            QCOMPARE(got.year, expected.year);
+            QCOMPARE(got.timeZone, expected.timeZone);
+            QCOMPARE(got.method.id, expected.method.id);
+            QVERIFY(got.attributionText.isEmpty());
+            QVERIFY(got.attributionUrl.isEmpty());
+            QCOMPARE(got.days.size(), expected.days.size());
+            for (int i = 0; i < got.days.size(); ++i) {
+                const Day &a = got.days.at(i);
+                const Day &b = expected.days.at(i);
+                QCOMPARE(a.date, b.date);
+                QVERIFY(a.hijri == b.hijri);
+                for (int p = 0; p < kPrayerCount; ++p) {
+                    QCOMPARE(a.prayers.at(p).local, b.prayers.at(p).local);
+                    QCOMPARE(a.prayers.at(p).utc, b.prayers.at(p).utc);
+                    QCOMPARE(a.prayers.at(p).dayOffset, b.prayers.at(p).dayOffset);
+                }
+            }
+        }
+    }
+
     // The same call twice is the same answer; a year of days is cheap.
     void deterministicAndFast()
     {

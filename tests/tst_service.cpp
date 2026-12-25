@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QDir>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
@@ -42,6 +43,62 @@ private slots:
         QVERIFY(!service.hasLocation());
         service.setLocation(qQNaN(), 10.0);
         QVERIFY(!service.hasLocation());
+    }
+
+    // "local": the two years come from the calculation, synchronously, with
+    // no cache read, no cache write and no network.
+    void localSourceBuildsTheDayAtOnce()
+    {
+        QTemporaryDir dir;
+        Service service;
+        service.setCacheRoot(dir.path());
+        service.setSource(QStringLiteral("local"));
+        QCOMPARE(service.source(), QStringLiteral("local"));
+        service.setCountry(QStringLiteral("TN"));
+        service.setTimeZone(QStringLiteral("Africa/Tunis"));
+        service.setLocation(34.85, 9.14);
+
+        const QVariantMap day = service.day();
+        QVERIFY(!day.isEmpty());
+        QCOMPARE(day.value(QStringLiteral("date")).toString(), service.currentDate().toString(Qt::ISODate));
+        QCOMPARE(day.value(QStringLiteral("method")).toString(), QStringLiteral("tn_ministry"));
+        QCOMPARE(day.value(QStringLiteral("prayers")).toList().size(), 6);
+        // No provider, no credit line.
+        QCOMPARE(day.value(QStringLiteral("credit")).toMap().value(QStringLiteral("text")).toString(),
+                 QString());
+        // Nothing was read from or written to the cache.
+        QVERIFY(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden).isEmpty());
+        const QVariantMap hijri = day.value(QStringLiteral("hijri")).toMap();
+        QVERIFY(hijri.value(QStringLiteral("year")).toInt() > 1400);
+        QVERIFY(day.value(QStringLiteral("ramadan")).toMap().contains(QStringLiteral("active")));
+    }
+
+    // The country decides the method of the local source: Tunis the ministry,
+    // Makkah Umm al-Qura, Britain the Moonsighting Committee, nowhere the
+    // fallback.
+    void localSourceFollowsTheCountry()
+    {
+        Service service;
+        service.setSource(QStringLiteral("local"));
+        service.setTimeZone(QStringLiteral("Africa/Tunis"));
+        service.setLocation(34.85, 9.14);
+        QCOMPARE(service.day().value(QStringLiteral("method")).toString(), QStringLiteral("mwl"));
+        service.setCountry(QStringLiteral("sa"));
+        QCOMPARE(service.day().value(QStringLiteral("method")).toString(), QStringLiteral("umm_al_qura"));
+        service.setCountry(QStringLiteral("GB"));
+        QCOMPARE(service.day().value(QStringLiteral("method")).toString(), QStringLiteral("moonsighting"));
+        service.setCountry(QStringLiteral("XX"));
+        QCOMPARE(service.day().value(QStringLiteral("method")).toString(), QStringLiteral("mwl"));
+    }
+
+    void localSourceClearsWithoutLocation()
+    {
+        Service service;
+        service.setSource(QStringLiteral("local"));
+        service.setLocation(34.85, 9.14);
+        QVERIFY(!service.day().isEmpty());
+        service.clearLocation();
+        QVERIFY(service.day().isEmpty());
     }
 
     void clearLocationEmptiesTheMap()

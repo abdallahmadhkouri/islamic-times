@@ -62,6 +62,13 @@
 - No network and no cache -> `dayChanged(QVariant())` (empty map). Tiles show
   their placeholder; nothing is guessed or calculated locally.
 
+- **Source `local`** (`setSource("local")`): `setLocation` builds the current
+  and following year from `yearFromCalculation` instead of reading a cache or
+  fetching: `setCountry` picks the method (`paramsForCountry`), `setTimeZone`
+  the clock (the system's when empty). No network, no cache, no credit line.
+  Measured on ci-vm (x86_64, release, best of 20): two years in 4.2 ms;
+  `parseYear` of the two provider payloads they replace, 12.5 ms.
+
 ## The local calculation (second source, same shape)
 
 `Calc` is pure arithmetic with no network and no state: it takes a date, a

@@ -17,6 +17,7 @@
 #include "Methods.h"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -24,6 +25,9 @@
 #include <QMap>
 #include <QTextStream>
 #include <QTimeZone>
+
+#include <functional>
+#include <limits>
 
 using namespace islamic;
 
@@ -185,6 +189,74 @@ int runMatrix(const QString &path)
     return (equal == total && methodDiffs == 0) ? 0 : 1;
 }
 
+
+// Timings on this machine, best of several runs: what the local source costs
+// against what the provider's cached payloads cost to parse. Printed in
+// milliseconds with three decimals.
+int runBench(const QStringList &fixtures)
+{
+    const double lat = 34.85;
+    const double lon = 9.14;
+    const QTimeZone zone("Africa/Tunis");
+    const CalcParams params = paramsForCountry(QStringLiteral("TN"));
+
+    auto bestUs = [](int runs, const std::function<int()> &fn) {
+        qint64 best = std::numeric_limits<qint64>::max();
+        for (int i = 0; i < runs; ++i) {
+            QElapsedTimer timer;
+            timer.start();
+            const int sink = fn();
+            Q_UNUSED(sink);
+            best = qMin(best, timer.nsecsElapsed());
+        }
+        return best / 1000.0;
+    };
+
+    const double calcMs = bestUs(20, [&] {
+        int ok = 0;
+        for (QDate d(2026, 1, 1); d.year() == 2026; d = d.addDays(1)) {
+            const CalcTimes t = calculate(d, lat, lon, params, 0);
+            ok += t.utc.at(0).isValid() ? 1 : 0;
+        }
+        return ok;
+    }) / 1000.0;
+
+    const double yearMs = bestUs(20, [&] {
+        const Year y = yearFromCalculation(2026, lat, lon, zone, params, QStringLiteral("tn_ministry"));
+        return int(y.days.size());
+    }) / 1000.0;
+
+    const double twoYearsMs = bestUs(20, [&] {
+        const Year a = yearFromCalculation(2026, lat, lon, zone, params, QStringLiteral("tn_ministry"));
+        const Year b = yearFromCalculation(2027, lat, lon, zone, params, QStringLiteral("tn_ministry"));
+        return int(a.days.size() + b.days.size());
+    }) / 1000.0;
+
+    QTextStream out(stdout);
+    out.setRealNumberNotation(QTextStream::FixedNotation);
+    out.setRealNumberPrecision(3);
+    out << "bench: calculate() 365 days .......... " << calcMs << " ms\n";
+    out << "bench: yearFromCalculation 2026 ...... " << yearMs << " ms\n";
+    out << "bench: two years (local Service) ..... " << twoYearsMs << " ms\n";
+
+    for (const QString &path : fixtures) {
+        QByteArray body;
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly))
+            body = file.readAll();
+        if (body.isEmpty()) {
+            out << "bench: cannot read " << path << "\n";
+            continue;
+        }
+        const double parseMs = bestUs(10, [&] {
+            const Year y = parseYear(body, 2026);
+            return int(y.days.size());
+        }) / 1000.0;
+        out << "bench: parseYear " << path << " ... " << parseMs << " ms (" << body.size() << " bytes)\n";
+    }
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -197,11 +269,14 @@ int main(int argc, char **argv)
         return runFixture(args.at(2));
     if (args.size() == 3 && args.at(1) == QLatin1String("--matrix"))
         return runMatrix(args.at(2));
+    if (args.size() >= 2 && args.at(1) == QLatin1String("--bench"))
+        return runBench(args.mid(2));
 
     if (args.size() < 6) {
         QTextStream(stderr) << "usage: islamic-calc <lat> <lon> <from> <to> <method> [asr] [highlat] [tz]\n"
                             << "       islamic-calc --fixture <year.json>\n"
-                            << "       islamic-calc --matrix <methods.json>\n";
+                            << "       islamic-calc --matrix <methods.json>\n"
+                            << "       islamic-calc --bench [payload.json ...]\n";
         return 2;
     }
     const double lat = args.at(1).toDouble();

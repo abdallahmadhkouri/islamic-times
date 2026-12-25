@@ -1,8 +1,10 @@
 #include "Service.h"
 
+#include "Calc.h"
 #include "Countdown.h"
 #include "Downloader.h"
 #include "Events.h"
+#include "Methods.h"
 
 #include <QDateTime>
 #include <QMetaObject>
@@ -70,9 +72,97 @@ void Service::setLocation(double latitude, double longitude)
     m_longitude = longitude;
     m_hasLocation = true;
     ++m_generation;             // anything in flight was for the old place
+    if (m_source == Source::Local) {
+        rebuildLocalYears();
+        publish();
+        return;
+    }
     loadCachedYears();
     publish();
     maybeFetch(false);
+}
+
+void Service::setSource(const QString &source)
+{
+    const Source next = source.compare(QLatin1String("local"), Qt::CaseInsensitive) == 0
+        ? Source::Local : Source::Provider;
+    if (next == m_source)
+        return;
+    m_source = next;
+    ++m_generation;
+    m_years.clear();
+    m_span.clear();
+    m_publishedDate = QDate();
+    if (!m_hasLocation)
+        return;
+    if (m_source == Source::Local) {
+        rebuildLocalYears();
+        publish();
+    } else {
+        loadCachedYears();
+        publish();
+        maybeFetch(false);
+    }
+}
+
+QString Service::source() const
+{
+    return m_source == Source::Local ? QStringLiteral("local") : QStringLiteral("provider");
+}
+
+void Service::setCountry(const QString &country)
+{
+    const QString next = country.trimmed().toUpper();
+    if (next == m_country)
+        return;
+    m_country = next;
+    if (m_source == Source::Local && m_hasLocation) {
+        rebuildLocalYears();
+        publish();
+    }
+}
+
+void Service::setTimeZone(const QString &ianaId)
+{
+    const QString next = ianaId.trimmed();
+    if (next == m_timeZoneId)
+        return;
+    m_timeZoneId = next;
+    if (m_source == Source::Local && m_hasLocation) {
+        rebuildLocalYears();
+        publish();
+    }
+}
+
+QTimeZone Service::localZone() const
+{
+    if (!m_timeZoneId.isEmpty()) {
+        const QTimeZone zone(m_timeZoneId.toUtf8());
+        if (zone.isValid())
+            return zone;
+    }
+    return QTimeZone::systemTimeZone();
+}
+
+void Service::rebuildLocalYears()
+{
+    m_years.clear();
+    const QTimeZone zone = localZone();
+    if (!zone.isValid()) {
+        rebuildSpan();
+        return;
+    }
+    const QString methodId = m_country.isEmpty() ? QStringLiteral("mwl") : defaultMethodId(m_country);
+    const CalcParams params = m_country.isEmpty() ? paramsForMethod(methodId) : paramsForCountry(m_country);
+    const MethodDef *def = calcMethod(methodId);
+    const int thisYear = QDateTime::currentDateTimeUtc().toTimeZone(zone).date().year();
+    for (int y : { thisYear, thisYear + 1 }) {
+        Year year = yearFromCalculation(y, m_latitude, m_longitude, zone, params, methodId,
+                                        def ? def->name : QString());
+        if (year.ok)
+            m_years.append(year);
+    }
+    rebuildSpan();
 }
 
 void Service::clearLocation()
@@ -92,6 +182,13 @@ void Service::clearLocation()
 
 void Service::refresh()
 {
+    if (m_source == Source::Local) {
+        if (m_hasLocation) {
+            rebuildLocalYears();
+            publish();
+        }
+        return;
+    }
     maybeFetch(true);
 }
 
@@ -154,7 +251,7 @@ void Service::loadCachedYears()
 
 void Service::maybeFetch(bool force)
 {
-    if (!m_hasLocation)
+    if (!m_hasLocation || m_source == Source::Local)
         return;
 
     const int thisYear = currentDate().year();

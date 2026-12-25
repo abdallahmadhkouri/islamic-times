@@ -110,6 +110,9 @@ islamic::HijriDate h = islamic::hijriForDate(QDate(2026, 12, 25)); // 1448-07-16
 - `paramsForMethod(id, country, region)` for a named method (its own Asr when
   it carries one, else the country's); `paramsForCountry(country, region)`
   for a place (`region` = ISO 3166-2, e.g. `TA` for Tatarstan).
+- `yearFromCalculation(...)` builds a `Year` (same shape as `parseYear`) from
+  the calculation; `Service::setSource("local")` + `setCountry("TN")` makes
+  the service publish days from it with no network and no cache.
 - `calcMethods()` lists the 27 method definitions in code;
   `calcMethod(id)` finds one.
 - The calculation is a transcription of batoulapps/adhan (MIT). Its rule for
