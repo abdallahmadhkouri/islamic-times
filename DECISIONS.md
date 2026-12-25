@@ -113,6 +113,8 @@ The Service can be put on it with `setSource("local")` (+ `setCountry`,
 `setTimeZone`): it then builds the current and the following year from
 `yearFromCalculation` at `setLocation`, synchronously -- no cache read, no
 cache write, no fetch, and the credit line is empty (nothing is the
-provider's). Measured on ci-vm (x86_64, release, best of 20 runs): two
-years 4.2 ms, `calculate()` alone 1.3 ms for 365 days, against 12.5 ms to
-parse the two provider payloads the cache path reads (`islamic-calc --bench`).
+provider's). Measured on ci-vm (x86_64, release, best of 20 runs,
+`islamic-calc --bench`): `setLocation` to a filled day map 4.3 ms with the
+local source against 12.9 ms from a warm cache through the provider path;
+`yearFromCalculation` 2.1 ms a year, `calculate()` 1.3 ms for 365 days,
+`parseYear` 6.3 ms a payload (two of them are what the provider path reads).

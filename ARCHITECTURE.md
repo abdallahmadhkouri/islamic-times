@@ -66,8 +66,9 @@
   and following year from `yearFromCalculation` instead of reading a cache or
   fetching: `setCountry` picks the method (`paramsForCountry`), `setTimeZone`
   the clock (the system's when empty). No network, no cache, no credit line.
-  Measured on ci-vm (x86_64, release, best of 20): two years in 4.2 ms;
-  `parseYear` of the two provider payloads they replace, 12.5 ms.
+  Measured on ci-vm (x86_64, release, best of 20): `setLocation` to a filled
+  day map 4.3 ms, against 12.9 ms for the provider path from a warm cache
+  (`islamic-calc --bench`).
 
 ## The local calculation (second source, same shape)
 

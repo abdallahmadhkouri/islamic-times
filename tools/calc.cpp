@@ -13,8 +13,10 @@
 // sheet.
 
 #include "Calc.h"
+#include "Cache.h"
 #include "Hijri.h"
 #include "Methods.h"
+#include "Service.h"
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -24,6 +26,7 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QTextStream>
+#include <QTemporaryDir>
 #include <QTimeZone>
 
 #include <functional>
@@ -238,6 +241,42 @@ int runBench(const QStringList &fixtures)
     out << "bench: calculate() 365 days .......... " << calcMs << " ms\n";
     out << "bench: yearFromCalculation 2026 ...... " << yearMs << " ms\n";
     out << "bench: two years (local Service) ..... " << twoYearsMs << " ms\n";
+
+    const double serviceLocalMs = bestUs(10, [&] {
+        Service service;
+        service.setSource(QStringLiteral("local"));
+        service.setCountry(QStringLiteral("TN"));
+        service.setTimeZone(QStringLiteral("Africa/Tunis"));
+        service.setLocation(lat, lon);
+        return int(service.day().value(QStringLiteral("prayers")).toList().size());
+    }) / 1000.0;
+    out << "bench: Service local, setLocation -> day . " << serviceLocalMs << " ms\n";
+
+    // The provider path from a warm cache: the same two payloads the Service
+    // would read at startup (only when two fixtures are given).
+    if (fixtures.size() >= 2) {
+        QByteArray bodies[2];
+        for (int i = 0; i < 2; ++i) {
+            QFile file(fixtures.at(i));
+            if (file.open(QIODevice::ReadOnly))
+                bodies[i] = file.readAll();
+        }
+        if (!bodies[0].isEmpty() && !bodies[1].isEmpty()) {
+            QTemporaryDir dir;
+            {
+                Cache cache(dir.path());
+                cache.write(Cache::yearKey(lat, lon, 2026), bodies[0]);
+                cache.write(Cache::yearKey(lat, lon, 2027), bodies[1]);
+            }
+            const double providerMs = bestUs(5, [&] {
+                Service service;
+                service.setCacheRoot(dir.path());
+                service.setLocation(lat, lon);
+                return int(service.day().value(QStringLiteral("prayers")).toList().size());
+            }) / 1000.0;
+            out << "bench: Service provider, cache -> day ..... " << providerMs << " ms\n";
+        }
+    }
 
     for (const QString &path : fixtures) {
         QByteArray body;
