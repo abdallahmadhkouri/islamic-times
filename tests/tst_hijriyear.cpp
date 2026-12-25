@@ -29,6 +29,20 @@ private slots:
         QVERIFY(!year.covers(QDate(2030, 1, 1)));
     }
 
+    void mergeUnionsTwoPayloadYears()
+    {
+        HijriYear first;
+        first.add(QDate(2026, 12, 31), HijriDate{1448, 7, 22});
+        HijriYear second;
+        second.add(QDate(2027, 1, 1), HijriDate{1448, 7, 23});
+
+        first.merge(second);
+        QCOMPARE(first.size(), 2);
+        QCOMPARE(first.hijriOf(QDate(2027, 1, 1)), (HijriDate{1448, 7, 23}));
+        QCOMPARE(first.dateOf(HijriDate{1448, 7, 22}), QDate(2026, 12, 31));
+        QCOMPARE(second.size(), 1);
+    }
+
     void ignoresInvalidInput()
     {
         HijriYear year;

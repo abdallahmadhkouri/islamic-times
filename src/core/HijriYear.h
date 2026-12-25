@@ -15,6 +15,9 @@ class HijriYear
 {
 public:
     void add(const QDate &date, const HijriDate &hijri);
+    // Union of two payload years: a consumer near the end of a Gregorian year
+    // needs the next year's days to name the next event.
+    void merge(const HijriYear &other);
 
     bool isEmpty() const { return m_byDate.isEmpty(); }
     int size() const { return m_byDate.size(); }

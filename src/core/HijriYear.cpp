@@ -16,6 +16,12 @@ void HijriYear::add(const QDate &date, const HijriDate &hijri)
     m_byHijri.insert(key(hijri), date);
 }
 
+void HijriYear::merge(const HijriYear &other)
+{
+    for (auto it = other.m_byDate.cbegin(); it != other.m_byDate.cend(); ++it)
+        add(it.key(), it.value());
+}
+
 QDate HijriYear::firstDate() const
 {
     if (m_byDate.isEmpty())
